@@ -1,0 +1,69 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Katz\Config;
+use Katz\Db;
+use Katz\Migrator;
+use Katz\Users;
+
+$root = dirname(__DIR__);
+require $root . '/vendor/autoload.php';
+
+$usage = <<<TXT
+Usage:
+  php bin/katz migrate
+  php bin/katz user:add <uuid> <username>
+  php bin/katz user:rotate <username>
+  php bin/katz user:list
+
+TXT;
+
+$config = Config::load($root);
+$db = Db::open($config['dbPath']);
+$users = new Users($db);
+$command = $argv[1] ?? '';
+
+try {
+    switch ($command) {
+        case 'migrate':
+            $applied = (new Migrator($db, $root . '/migrations'))->run();
+            echo $applied ? 'Applied: ' . implode(', ', $applied) . "\n" : "Nothing to migrate.\n";
+            break;
+
+        case 'user:add':
+            if (!isset($argv[2], $argv[3])) {
+                fwrite(STDERR, $usage);
+                exit(1);
+            }
+            $key = $users->add($argv[2], $argv[3]);
+            echo "Added {$argv[3]}. Their key, shown once:\n{$key}\n";
+            break;
+
+        case 'user:rotate':
+            if (!isset($argv[2])) {
+                fwrite(STDERR, $usage);
+                exit(1);
+            }
+            $key = $users->rotate($argv[2]);
+            echo "New key for {$argv[2]}, shown once. The old one no longer works:\n{$key}\n";
+            break;
+
+        case 'user:list':
+            foreach ($users->all() as $user) {
+                printf("%s  %-20s  %s\n", $user['id'], $user['username'], $user['created_at']);
+            }
+            break;
+
+        default:
+            fwrite(STDERR, $usage);
+            exit(1);
+    }
+} catch (InvalidArgumentException $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+} catch (PDOException $e) {
+    fwrite(STDERR, 'Database error: ' . $e->getMessage() . "\n");
+    exit(1);
+}

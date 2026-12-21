@@ -21,7 +21,7 @@ Usage:
 TXT;
 
 $config = Config::load($root);
-$db = Db::open($config['dbPath']);
+$db = Db::open($config['db']);
 $users = new Users($db);
 $command = $argv[1] ?? '';
 

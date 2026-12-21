@@ -10,7 +10,7 @@ require $root . '/vendor/autoload.php';
 
 try {
     $config = Katz\Config::load($root);
-    $db = Katz\Db::open($config['dbPath']);
+    $db = Katz\Db::open($config['db']);
 } catch (Throwable $e) {
     // Fails before Slim's error handling exists, so answer in the same shape by hand.
     error_log((string) $e);

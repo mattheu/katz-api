@@ -22,11 +22,11 @@ final class GameController
     public function latest(Request $request, Response $response): Response
     {
         $user = $request->getAttribute(Auth::USER);
-        // rowid breaks ties between games created in the same second.
+        // seq breaks ties between games created in the same second.
         $stmt = $this->db->prepare(
-            'SELECT * FROM connect4_games WHERE starter_id = :u OR opponent_id = :u ORDER BY created_at DESC, rowid DESC LIMIT 1'
+            'SELECT * FROM connect4_games WHERE starter_id = ? OR opponent_id = ? ORDER BY created_at DESC, seq DESC LIMIT 1'
         );
-        $stmt->execute(['u' => $user['id']]);
+        $stmt->execute([$user['id'], $user['id']]);
         $row = $stmt->fetch();
 
         return Json::write($response, ['game' => $row ? self::present($row, $user['id']) : null]);
@@ -40,10 +40,11 @@ final class GameController
             throw ApiError::badRequest('side must be "cats" or "dogs".');
         }
 
-        $row = Db::immediate($this->db, function () use ($user, $side) {
-            $stmt = $this->db->prepare('SELECT id FROM users WHERE id != ?');
-            $stmt->execute([$user['id']]);
-            $others = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $row = Db::transaction($this->db, function () use ($user, $side) {
+            // Locking every user, always in the same order, serialises two
+            // players starting games at once without deadlocking.
+            $ids = $this->db->query('SELECT id FROM users ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_COLUMN);
+            $others = array_values(array_filter($ids, fn ($id) => $id !== $user['id']));
             if (count($others) !== 1) {
                 throw new ApiError(422, 'no_opponent', 'There needs to be exactly one other player.');
             }
@@ -53,8 +54,8 @@ final class GameController
             $this->db->prepare(
                 "UPDATE connect4_games SET status = 'abandoned', updated_at = :now
                  WHERE status = 'playing'
-                   AND ((starter_id = :a AND opponent_id = :b) OR (starter_id = :b AND opponent_id = :a))"
-            )->execute(['now' => $now, 'a' => $user['id'], 'b' => $opponent]);
+                   AND ((starter_id = :a1 AND opponent_id = :b1) OR (starter_id = :b2 AND opponent_id = :a2))"
+            )->execute(['now' => $now, 'a1' => $user['id'], 'b1' => $opponent, 'a2' => $user['id'], 'b2' => $opponent]);
 
             $game = [
                 'id' => bin2hex(random_bytes(8)),
@@ -91,9 +92,9 @@ final class GameController
             throw ApiError::badRequest('moveCount must be a whole number from 0 to 42.');
         }
 
-        $row = Db::immediate($this->db, function () use ($user, $args, $column, $moveCount) {
-            $stmt = $this->db->prepare('SELECT * FROM connect4_games WHERE id = :id AND (starter_id = :u OR opponent_id = :u)');
-            $stmt->execute(['id' => $args['id'], 'u' => $user['id']]);
+        $row = Db::transaction($this->db, function () use ($user, $args, $column, $moveCount) {
+            $stmt = $this->db->prepare('SELECT * FROM connect4_games WHERE id = ? AND (starter_id = ? OR opponent_id = ?) FOR UPDATE');
+            $stmt->execute([$args['id'], $user['id'], $user['id']]);
             $game = $stmt->fetch();
             if (!$game) {
                 throw ApiError::notFound();

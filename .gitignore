@@ -1,5 +1,4 @@
 /vendor/
 .env
-/storage/*.sqlite*
 /storage/backups/
 /.phpunit.result.cache

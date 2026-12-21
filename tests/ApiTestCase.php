@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Katz\Tests;
 
+use Dotenv\Dotenv;
 use Katz\AppFactory;
+use Katz\Config;
 use Katz\Db;
 use Katz\Migrator;
 use Katz\Users;
@@ -19,26 +21,27 @@ abstract class ApiTestCase extends TestCase
 {
     protected const ORIGIN = 'https://katz.on-forge.com';
 
-    protected string $dbPath;
     protected PDO $db;
     protected App $app;
     protected Users $users;
 
+    // Tests that break the schema on purpose reset this so the next one rebuilds it.
+    protected static bool $migrated = false;
+
     protected function setUp(): void
     {
-        $this->dbPath = sys_get_temp_dir() . '/katz-test-' . bin2hex(random_bytes(6)) . '.sqlite';
-        $this->db = Db::open($this->dbPath);
-        (new Migrator($this->db, dirname(__DIR__) . '/migrations'))->run();
+        Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
+        $this->db = Db::open(Config::db('TEST_'));
+        if (!self::$migrated) {
+            // Start each run from an empty schema, so the migrations are tested too.
+            $this->db->exec('DROP TABLE IF EXISTS connect4_games, users, schema_migrations');
+            (new Migrator($this->db, dirname(__DIR__) . '/migrations'))->run();
+            self::$migrated = true;
+        }
+        $this->db->exec('DELETE FROM connect4_games');
+        $this->db->exec('DELETE FROM users');
         $this->users = new Users($this->db);
         $this->app = AppFactory::create($this->db, [self::ORIGIN, 'http://localhost:8765']);
-    }
-
-    protected function tearDown(): void
-    {
-        unset($this->app, $this->users, $this->db);
-        foreach (['', '-wal', '-shm'] as $suffix) {
-            @unlink($this->dbPath . $suffix);
-        }
     }
 
     /** @param array<string, string> $headers */

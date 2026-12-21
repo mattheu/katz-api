@@ -2,23 +2,33 @@
 
 The API behind [KATZ](https://katz.on-forge.com/). It stores Connect 4 games
 between the app's two users and authenticates each of them with their own API
-key. Slim 4 on PHP 8.3, with SQLite for storage. The contract is
+key. Slim 4 on PHP 8.3, with MySQL 8 for storage. The contract is
 [docs/api.md](docs/api.md).
 
 ## Running it locally
 
 ```bash
 composer install
-cp .env.example .env
+cp .env.example .env   # then fill in the database settings
 php bin/katz migrate
 php -S localhost:8080 -t public
 ```
 
-The API is then at `http://localhost:8080/v1`. Tests: `vendor/bin/phpunit`.
+The API is then at `http://localhost:8080/v1`.
 
-`.env` holds two settings. `DB_PATH` is the SQLite file, relative to the repo
-root unless absolute (default `storage/katz.sqlite`). `ALLOWED_ORIGINS` is a
-comma-separated list of origins the browser may call from.
+`.env` holds the database connection (`DB_HOST`, default `127.0.0.1`;
+`DB_PORT`, default 3306; `DB_NAME`; `DB_USER`; `DB_PASS`) and
+`ALLOWED_ORIGINS`, a comma-separated list of origins the browser may call from.
+
+Tests need their own MySQL database, set with the same names prefixed `TEST_`.
+They empty it on every run, so never point them at real data. A throwaway
+container does the job:
+
+```bash
+docker run -d --name katz-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=katz_test \
+  -e MYSQL_USER=katz -e MYSQL_PASSWORD=katz -p 33061:3306 mysql:8.0
+vendor/bin/phpunit
+```
 
 ## Issuing keys
 
@@ -48,15 +58,19 @@ either plays.
 - **Environment:**
 
   ```
-  DB_PATH=storage/katz.sqlite
+  DB_NAME=katz
+  DB_USER=...
+  DB_PASS=...
   ALLOWED_ORIGINS=https://katz.on-forge.com
   ```
 
+  `DB_HOST` and `DB_PORT` only need setting if MySQL isn't on the same server.
+
 - **Scheduler:** run `/home/forge/katz-api.on-forge.com/bin/backup.sh`
-  nightly (adjust the path to the site directory). It writes an online
-  snapshot to `storage/backups/katz-YYYYmmdd-HHMM.sqlite`, keeps the newest 14
-  and exits non-zero if the copy fails, so Forge flags it. It needs the
-  `sqlite3` command-line tool on the server.
+  nightly (adjust the path to the site directory). It writes a consistent
+  `mysqldump` to `storage/backups/katz-YYYYmmdd-HHMMSS.sql.gz`, keeps the
+  newest 14 and exits non-zero if the dump fails or comes out incomplete, so
+  Forge flags it. Restore with `gunzip -c <file> | mysql <database>`.
 
 Issue keys over SSH from the site directory with the `user:` commands above.
 

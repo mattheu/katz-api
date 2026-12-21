@@ -58,6 +58,7 @@ final class AuthTest extends ApiTestCase
     {
         $key = $this->users->add('7e29ee7e-ec8c-4abf-a102-3fc214d7354c', 'matt');
         $this->db->exec('DROP TABLE connect4_games');
+        self::$migrated = false;
         $log = ini_set('error_log', '/dev/null');
         try {
             $response = $this->request('GET', '/v1/connect4/game', $key);

@@ -168,4 +168,22 @@ final class GameTest extends ApiTestCase
         self::assertError($this->move($outsider, $game['id'], 4, 0), 404, 'not_found');
         self::assertError($this->move($this->matt, 'doesnotexist', 4, 0), 404, 'not_found');
     }
+
+    public function testMalformedGameIdIs404(): void
+    {
+        $game = $this->start($this->matt);
+        foreach ([strtoupper($game['id']), $game['id'] . '0', substr($game['id'], 1), "x'%20OR%201=1"] as $id) {
+            self::assertError($this->move($this->matt, $id, 4, 0), 404, 'not_found');
+        }
+    }
+
+    public function testOversizedBodyIsRejected(): void
+    {
+        $game = $this->start($this->matt);
+        $pad = str_repeat('x', 2048);
+        self::assertError($this->request('POST', '/v1/connect4/game', $this->matt, ['side' => 'cats', 'pad' => $pad]), 413, 'too_large');
+        self::assertError($this->request('POST', "/v1/connect4/game/{$game['id']}/moves", $this->matt, ['column' => 4, 'moveCount' => 0, 'pad' => $pad]), 413, 'too_large');
+        // Nothing was played.
+        self::assertSame('', self::json($this->request('GET', '/v1/connect4/game', $this->matt))['game']['moves']);
+    }
 }

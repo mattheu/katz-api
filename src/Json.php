@@ -15,10 +15,17 @@ final class Json
         return $response->withStatus($status)->withHeader('Content-Type', 'application/json');
     }
 
+    // Every valid body is a few dozen bytes; anything near this is junk.
+    public const MAX_BODY_BYTES = 1024;
+
     /** @return array<string, mixed> */
     public static function body(ServerRequestInterface $request): array
     {
-        $data = json_decode((string) $request->getBody(), true);
+        $raw = (string) $request->getBody();
+        if (strlen($raw) > self::MAX_BODY_BYTES) {
+            throw new ApiError(413, 'too_large', 'Body is too large.');
+        }
+        $data = json_decode($raw, true);
         if (!is_array($data) || array_is_list($data) && $data !== []) {
             throw ApiError::badRequest('Body must be a JSON object.');
         }

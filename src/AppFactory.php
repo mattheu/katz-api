@@ -29,7 +29,8 @@ final class AppFactory
             });
             $v1->get('/connect4/game', [$games, 'latest']);
             $v1->post('/connect4/game', [$games, 'create']);
-            $v1->post('/connect4/game/{id}/moves', [$games, 'move']);
+            // Game ids are 16 lowercase hex characters; anything else 404s before the database.
+            $v1->post('/connect4/game/{id:[0-9a-f]{16}}/moves', [$games, 'move']);
         });
 
         // Slim runs middleware last-added first: CORS wraps the error handler,

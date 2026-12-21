@@ -15,10 +15,11 @@ Any non-2xx response has this body:
 | Status | `code` | When |
 |---|---|---|
 | 401 | `unauthorised` | Key missing, malformed or unknown |
-| 404 | `not_found` | No such route, or a game you aren't playing in |
+| 404 | `not_found` | No such route, a malformed game id, or a game you aren't playing in |
 | 409 | `stale` | `moveCount` doesn't match the game; the body also carries `game` |
 | 409 | `not_your_turn` | Body also carries `game` |
 | 409 | `game_over` | The game is won, drawn or abandoned; body also carries `game` |
+| 413 | `too_large` | Body over 1KB |
 | 422 | `bad_request` | Malformed body or out-of-range values |
 | 422 | `column_full` | |
 | 422 | `no_opponent` | Fewer or more than one other user exists |
